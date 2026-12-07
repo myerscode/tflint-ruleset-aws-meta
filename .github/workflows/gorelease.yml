@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
   id-token: write
   attestations: write
 
@@ -106,9 +107,33 @@ jobs:
         token: ${{ github.token }}
         tag: ${{ needs.prepare.outputs.tag }}
 
-    - name: Commit and push
-      uses: stefanzweifel/git-auto-commit-action@v7
+    # main only accepts changes through a pull request, so land the bump as one
+    # and merge it (falling back to auto-merge if checks must pass first).
+    - name: Open version and changelog pull request
+      id: bump_pr
+      uses: peter-evans/create-pull-request@v8
       with:
-        branch: main
-        commit_message: "docs: update version and changelog for ${{ needs.prepare.outputs.version }}"
-        file_pattern: README.md docs/installation.md docs/configuration.md CHANGELOG.md
+        token: ${{ secrets.PAT || github.token }}
+        branch: release/${{ needs.prepare.outputs.tag }}
+        base: main
+        commit-message: "docs: update version and changelog for ${{ needs.prepare.outputs.version }}"
+        title: "docs: update version and changelog for ${{ needs.prepare.outputs.version }}"
+        body: |
+          Automated version and changelog update for release `${{ needs.prepare.outputs.tag }}`.
+
+          Opened by the release workflow because `main` requires a pull request.
+        add-paths: |
+          README.md
+          docs/installation.md
+          docs/configuration.md
+          CHANGELOG.md
+        delete-branch: true
+
+    - name: Merge the version and changelog pull request
+      if: steps.bump_pr.outputs.pull-request-number
+      env:
+        GH_TOKEN: ${{ secrets.PAT || github.token }}
+        PR: ${{ steps.bump_pr.outputs.pull-request-number }}
+      run: |
+        gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch \
+          || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --auto
