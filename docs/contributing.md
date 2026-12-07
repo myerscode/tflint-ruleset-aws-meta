@@ -79,7 +79,7 @@ cd examples/failing && tflint
 ├── examples/              # Test configurations
 │   ├── passing/          # Valid configurations
 │   └── failing/          # Configurations with violations
-├── docs-site/            # Documentation website
+├── docs/                 # Documentation (published with Starlight)
 └── .github/workflows/    # CI/CD pipelines
 ```
 
@@ -201,7 +201,7 @@ resource "aws_example" "test" {
 
 ### 4. Add Documentation
 
-Create documentation in `docs-site/src/content/docs/rules/aws_new_rule.md`:
+Create documentation in `docs/rules/aws_new_rule.md`:
 
 ```markdown
 ---
@@ -239,8 +239,8 @@ rule "aws_new_rule" {
 
 ### 5. Update Documentation
 
-- Add the rule to `docs-site/src/content/docs/rules/index.md`
-- Add the rule to the rules table in `docs-site/src/content/docs/index.md`
+- Add the rule to `docs/rules/index.md`
+- Add the rule to the rules table in `docs/index.md`
 - Update the main `README.md`
 
 ## Code Style
