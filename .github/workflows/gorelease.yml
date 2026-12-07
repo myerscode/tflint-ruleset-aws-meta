@@ -1,12 +1,28 @@
 name: release
 
+# Tags, builds and publishes with the shared myerscode/workflows go-release
+# workflow (GoReleaser + provenance attestation), then lands the version and
+# changelog bump in README.md, docs/ and CHANGELOG.md through a pull request.
+#
+# Run it from Actions → release → Run workflow. Leave the version empty to bump
+# the latest tag by the chosen part.
+
 on:
   workflow_dispatch:
     inputs:
+      bump:
+        description: 'Part to bump when no version is given'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
       version:
-        description: 'Version (e.g. 0.5.0)'
-        required: true
+        description: 'Exact version instead (e.g. 0.5.0); leave empty to bump'
         type: string
+        required: false
+      prerelease:
+        description: 'Release candidate (vX.Y.Z-rc.N)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -15,76 +31,22 @@ permissions:
   attestations: write
 
 jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      version: ${{ steps.version.outputs.version }}
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7
-      with:
-        ref: main
-        fetch-depth: 0
-        token: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
-        persist-credentials: true
-
-    - name: Determine version
-      id: version
-      run: |
-        if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-          VERSION="${{ github.event.inputs.version }}"
-          # Strip leading v if provided
-          VERSION="${VERSION#v}"
-          TAG="v${VERSION}"
-        else
-          TAG="${GITHUB_REF_NAME}"
-          VERSION="${TAG#v}"
-        fi
-        echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-    - name: Validate semver format
-      run: |
-        VERSION="${{ steps.version.outputs.version }}"
-        if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-          echo "Error: Version must be in SemVer format MAJOR.MINOR.PATCH (e.g. 0.5.0)"
-          exit 1
-        fi
-
-    - name: Create and push tag
-      if: github.event_name == 'workflow_dispatch'
-      run: |
-        git tag "${{ steps.version.outputs.tag }}"
-        git push origin "${{ steps.version.outputs.tag }}"
-
-  goreleaser:
-    needs: prepare
-    runs-on: ubuntu-latest
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7
-      with:
-        ref: ${{ needs.prepare.outputs.tag }}
-        fetch-depth: 0
-    - name: Set up Go
-      uses: actions/setup-go@v7
-      with:
-        go-version-file: 'go.mod'
-    - name: Run GoReleaser
-      uses: goreleaser/goreleaser-action@v7
-      with:
-        version: latest
-        args: release
-      env:
-        GITHUB_TOKEN: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
-    - uses: actions/attest-build-provenance@v4
-      with:
-        subject-path: 'dist/checksums.txt'
+  release:
+    uses: myerscode/workflows/.github/workflows/go-release.yml@v1
+    with:
+      bump: ${{ inputs.bump }}
+      version: ${{ inputs.version }}
+      prerelease: ${{ inputs.prerelease }}
+    secrets:
+      PAT: ${{ secrets.PAT }}
 
   update-docs:
-    needs: [prepare, goreleaser]
+    needs: release
+    # Release candidates do not move the documented version
+    if: ${{ !contains(needs.release.outputs.tag, '-rc.') }}
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7
@@ -95,8 +57,10 @@ jobs:
         persist-credentials: true
 
     - name: Update version in docs
+      id: version
       run: |
-        VERSION="${{ needs.prepare.outputs.version }}"
+        VERSION="${TAG#v}"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         sed -i "s/version = \"[0-9]*\.[0-9]*\.[0-9]*\"/version = \"${VERSION}\"/g" README.md
         sed -i "s/version = \"[0-9]*\.[0-9]*\.[0-9]*\"/version = \"${VERSION}\"/g" docs/installation.md
         sed -i "s/version = \"[0-9]*\.[0-9]*\.[0-9]*\"/version = \"${VERSION}\"/g" docs/configuration.md
@@ -105,7 +69,7 @@ jobs:
       uses: requarks/changelog-action@v1
       with:
         token: ${{ github.token }}
-        tag: ${{ needs.prepare.outputs.tag }}
+        tag: ${{ env.TAG }}
 
     # main only accepts changes through a pull request, so land the bump as one
     # and merge it (falling back to auto-merge if checks must pass first).
@@ -114,12 +78,12 @@ jobs:
       uses: peter-evans/create-pull-request@v8
       with:
         token: ${{ secrets.PAT || github.token }}
-        branch: release/${{ needs.prepare.outputs.tag }}
+        branch: release/${{ env.TAG }}
         base: main
-        commit-message: "docs: update version and changelog for ${{ needs.prepare.outputs.version }}"
-        title: "docs: update version and changelog for ${{ needs.prepare.outputs.version }}"
+        commit-message: "docs: update version and changelog for ${{ steps.version.outputs.version }}"
+        title: "docs: update version and changelog for ${{ steps.version.outputs.version }}"
         body: |
-          Automated version and changelog update for release `${{ needs.prepare.outputs.tag }}`.
+          Automated version and changelog update for release `${{ env.TAG }}`.
 
           Opened by the release workflow because `main` requires a pull request.
         add-paths: |
