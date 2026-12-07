@@ -33,7 +33,7 @@ Once installed, the plugin will run with default settings. Three rules are enabl
 
 ## Next Steps
 
-After installation, see the [Configuration](/configuration) guide for:
+After installation, see the [Configuration](configuration.md) guide for:
 - Configuring and enabling/disabling rules
 - Running TFLint with the plugin
 - Configuration examples for different scenarios
