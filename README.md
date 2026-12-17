@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/tflint-ruleset-aws-meta-banner-dark.png">
+  <img alt="tflint-ruleset-aws-meta" src="art/tflint-ruleset-aws-meta-banner-light.png">
+</picture>
+
 # TFLint AWS Meta Ruleset
 
 [![Build Status](https://github.com/myerscode/tflint-ruleset-aws-meta/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/myerscode/tflint-ruleset-aws-meta/actions)
